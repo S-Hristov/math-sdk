@@ -28,4 +28,16 @@ class PrepareTests(unittest.TestCase):
   with tempfile.TemporaryDirectory()as d:
    f=Path(d)/'two.zst';f.write_bytes(z.ZstdCompressor().compress(b'first\n')+z.ZstdCompressor().compress(b'second\n'))
    self.assertEqual(list(p.frames(f)),['first\n','second\n'])
+ def test_natural_base_core_excludes_maximum_anchors(self):
+  from types import SimpleNamespace
+  from unittest.mock import Mock
+  old_stage,old_engine=p.STAGE,p.ENGINE
+  try:
+   with tempfile.TemporaryDirectory()as d:
+    p.STAGE=Path(d);p.ENGINE=SimpleNamespace(validate_book=Mock(side_effect=AssertionError('Must reject before replay')))
+    line=json.dumps({'triggerTier':None,'payoutMultiplier':2500000}).encode()
+    done=Path(p.process_chunk(('base',0,0,[(0,line)])));proof=json.loads(done.read_text())
+    self.assertEqual(proof['accepted'],0);self.assertEqual(proof['rejected']['baseMaximum'],1)
+    p.ENGINE.validate_book.assert_not_called()
+  finally:p.STAGE,p.ENGINE=old_stage,old_engine
 if __name__=='__main__':unittest.main()

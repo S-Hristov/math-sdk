@@ -56,6 +56,8 @@ def process_chunk(job):
      rejected['notFeatureCore']=rejected.get('notFeatureCore',0)+1;continue
     if group in ('base','zero')and b.get('triggerTier')is not None:raise ValueError('Ordinary source unexpectedly contains bonus')
     if tier and b.get('triggerTier')!=group:raise ValueError('Source tier mismatch')
+    if group=='base'and b['payoutMultiplier']==2_500_000:
+     rejected['baseMaximum']=rejected.get('baseMaximum',0)+1;continue
     if tier and 2_490_000<b['payoutMultiplier']<2_500_000:
      rejected['entryHeadroom']=rejected.get('entryHeadroom',0)+1;continue
     if group=='super':
