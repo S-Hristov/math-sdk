@@ -34,7 +34,7 @@ def export(stage,destination,frontend):
  validation=destination/'validation';shutil.copytree(stage/'configs',validation/'configs');shutil.copytree(stage/'forces',validation/'forces');shutil.copytree(stage/'source_snapshot',validation/'source_snapshot',ignore=shutil.ignore_patterns('__pycache__','*.pyc'))
  for name in ['production_plan.json','production_phase_manifest.json','prepared.json','fit_complete.json','fit_reports.json','fit_duration.json','fit_shared.json','fit_diagnostics.json','published_complete.json']:
   shutil.copy2(stage/name,validation/name)
- for name in ['checkpoints','inputs','published']:
+ for name in ['checkpoints','inputs','published']+(['phase_attempts']if(stage/'phase_attempts').exists()else[]):
   shutil.copytree(stage/name,validation/name)
  for source in ['/private/tmp/gates-production-scaling.json','/private/tmp/gates-production-group-compression.json','/private/tmp/gates-production-unit-tests.log','/private/tmp/gates-production-large-solver-qualification.log','/private/tmp/gates-production-frontend-tests.log','/private/tmp/gates-production-typescript.log','/private/tmp/gates-production-frontend-build.log','/private/tmp/gates-production-fit.log','/private/tmp/gates-production-prepare.log','/private/tmp/gates-production-publication.log','/private/tmp/gates-production-verification.log']:
   p=Path(source)

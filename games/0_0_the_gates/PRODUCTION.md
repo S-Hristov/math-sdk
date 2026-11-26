@@ -47,6 +47,10 @@ should benchmark their own machine. Reserve15GiB disk; fail safely if exhausted.
 integer repair, with `production_solver.py` removing only LP inequality rows
 provably redundant under the current variable box. Every original row and
 all equality constraints are rechecked, including after integer repair.
+The feasibility LP disables unnecessary IPM crossover. Unknown status is never
+called infeasible: only the search box widens until a checked feasible point is
+found. If refinement stops, the feasible fit is retained and the report explicitly
+withholds minimax optimality certification; no game/risk bound is relaxed.
 Fit results cache by metadata/target/policy. A real50k-record fit exercises the
 large-N solver path, not just the small legacy solver.
 
