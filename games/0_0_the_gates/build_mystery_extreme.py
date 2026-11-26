@@ -53,6 +53,10 @@ def build(base, output):
     # Execute this explicitly selected local package's evaluator/fitter, not a
     # different revision found incidentally on the ambient import path.
     sys.path.insert(0, str(snapshot))
+    super_policy = (base/'configs/super_duration_generation.json').is_file()
+    if super_policy:
+        from super_duration import install_fitter_policy
+        install_fitter_policy()
     from artifacts import summarize_book, weighted_cvar_001_x
     from book_storage import jsonl_reader
     from experience import check_experience
@@ -156,7 +160,10 @@ def build(base, output):
     report['maxWinProbability'] = float(F(sum(w for r,w in rows if r['payoutMultiplier']==MAX_WIN_AMOUNT),scale))
     report['separateHiddenMeanExact'] = str(target_hidden)
     report['normalSuperConditionalDistributionsUnchanged'] = True
-    report['scope'] = 'NEW_MODE_ONLY; existing long-Super issue is not changed by this candidate'
+    report['scope'] = 'NEW_MODE_ONLY; source Super policy retained'
+    if super_policy:
+        from super_duration import verify as verify_super
+        report['superDuration'] = verify_super(rows,MODE)
     report['status'] = 'LOCAL_CANDIDATE_NOT_UPLOADED_NOT_PRODUCTION_APPROVED'
 
     output.mkdir(parents=True)
@@ -212,7 +219,7 @@ def build(base, output):
     shutil.copytree(snapshot,output/'source_snapshot')
     for name,data in builder_sources.items():
         (output/'source_snapshot'/name).write_bytes(data)
-    (output/'README.md').write_text('# The Gates Mystery Extreme — local candidate\n\nSeven modes. Original six book/lookup pairs are byte-identical to the input library. New MYSTERY_EXTREME costs 400x and selects 50/35/15. Normal/Super conditional distributions are retained; Hidden is separately reweighted. No outcomes or evaluated payouts edited.\n\nNOT UPLOADED / NOT PRODUCTION APPROVED. Based on a local pilot, not a confirmed deployed package. Quarter-unit platform compatibility and live RGS acceptance remain open. The long weak Super issue is a separate pending change; this build does not claim to fix it.\n\nSee configs/mystery_extreme_validation.json for exact RTP, full new-mode replay, risk/experience checks and hashes. Historical copied reports refer only to the input six modes.\n')
+    (output/'README.md').write_text('# The Gates Mystery Extreme — local candidate\n\nSeven modes. Original six book/lookup pairs are byte-identical to the input library. New MYSTERY_EXTREME costs 400x and selects 50/35/15. Normal/Super conditional distributions are retained; Hidden is separately reweighted. No outcomes or evaluated payouts edited.\n\nNOT UPLOADED / NOT PRODUCTION APPROVED. Based on a local pilot, not a confirmed deployed package. Quarter-unit platform compatibility and live RGS acceptance remain open. Super follows the source package duration policy when present; see configs/super_duration_validation.json and the new-mode report.\n\nSee configs/mystery_extreme_validation.json for exact RTP, full new-mode replay, risk/experience checks and hashes. Historical copied reports refer only to the input six modes.\n')
     print(json.dumps({k:report[k] for k in ['mode','cost','books','rtpExact','tierMix','tierMeansX','cvar001x','maxWinProbability','sixOriginalModesByteIdentical','status']},indent=2),flush=True)
     return report
 

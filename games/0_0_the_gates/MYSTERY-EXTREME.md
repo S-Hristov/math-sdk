@@ -40,4 +40,4 @@ One candidate inside the canonical game directory; no new versioned game source 
 
 The available v14 input is a local 3000-per-tier pilot, not a confirmed deployed/production-approved package. This candidate is NOT an upload or release approval. Confirm the active base package, run the agreed production-volume pipeline and platform compatibility/RGS acceptance before deploying the frontend with the new mode. Existing quarter-unit compatibility is not cleared or silently rounded away.
 
-The separate complaint about long weak SUPER bonuses is NOT fixed by this new-mode change. Duration/payout/rarity targets still need approval; 50+ spins / minimum 500x / <=1% was proposed, not approved. Do not silently apply that economy change across existing modes.
+Superseded 2026-11-26: the user approved 30+ actual Super spins / minimum 500x bonus-only payout / <=1%, plus a goal that most20+ rounds recoup the300x Super cost. See SUPER-DURATION.md. Rebuild the six shared routes first, then use this Extreme builder; it detects and retains the approved source Super policy. Never rebuild Extreme from the older uncorrected Super candidate when publishing this revision.
