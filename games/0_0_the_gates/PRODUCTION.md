@@ -119,3 +119,16 @@ Use the game directory on PYTHONPATH when running those local-import tests.
 No Studio upload, remote acceptance, live-RGS persistence or visual signoff is
 implied by local upload-format validation. Exact output counts and resulting
 sampling warnings are recorded in the final package, not assumed in advance.
+
+## Predeclared long finite-LUT convergence check
+
+If20M selections leave broad CIs, retain that evidence; do not change a seed or
+repeat until pass. A single20B-per-mode run (140B total) was chosen from the
+worst theoretical standard deviation (~38.45): its95% half-width~0.000533
+fits comfortably inside the0.002 tolerance. Same seed20261126, unchanged LUT.
+`production_sampling.py --stage <stage>` performs that fixed-budget multinomial
+run. `production_promote_sampling.py --stage <stage> --bundle <Downloads-folder>`
+preserves the initial20M report, verifies all identities/convergence, attaches
+the long-run source/result and updates only QA reports/README/checksum manifest.
+It never edits books, weights or frontend. This signoff applies to finite-LUT
+statistical convergence only; not independent fresh gameplay or Studio approval.

@@ -68,7 +68,7 @@ MATH AND QA
 LIMITS / NO FALSE SIGNOFF
 This is a full-volume, locally validated upload-format-ready artifact package.
 No Studio upload, remote platform acceptance, live-RGS persistence check or visual signoff was performed.
-20M seeded selections per mode (140M total) exercise the published finite LUT; not independent fresh gameplay generation.
+{report['drawsPerMode']:,} seeded selections per mode ({report['drawsPerMode']*7:,} total) exercise the published finite LUT; not independent fresh gameplay generation.
 Exact RTP is distinguished from finite-sampling RTP/CI. Statistical production signoff: {report['statisticalProductionSignoff']}.
 Sampling warnings:
 {warnings}
