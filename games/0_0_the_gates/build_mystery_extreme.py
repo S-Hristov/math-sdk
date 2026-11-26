@@ -39,7 +39,12 @@ def link_or_copy(source, target):
         raise ValueError('Reused artifact hash mismatch')
 
 
+def capture_sources(folder):
+    return {p.name: p.read_bytes() for p in folder.glob('*mystery_extreme*.py')}
+
+
 def build(base, output):
+    builder_sources = capture_sources(Path(__file__).parent)
     if output.exists():
         raise ValueError('Candidate already exists; never replace an accepted or diagnostic package implicitly')
     snapshot = base / 'source_snapshot'
@@ -203,10 +208,10 @@ def build(base, output):
     report['newModeHashes'] = {books_name:sha(output/'publish_files'/books_name),lut_name:sha(output/'publish_files'/lut_name)}
     report['fit'] = fit
     dump(output/'configs/mystery_extreme_validation.json',report)
-    dump(output/'configs/mystery_extreme_generation.json',{'sourceLibrary':str(base),'inputHashes':original_hashes,'sourceCodeHashes':{p.name:sha(p) for p in snapshot.glob('*.py')},'builderHashes':{p.name:sha(p) for p in Path(__file__).parent.glob('*mystery_extreme*.py')},'existingValidationAppliesTo':'six original modes only; see mystery_extreme_validation.json for new mode','strictSdkQuarterUnitCompatibility':'not cleared; evaluated quarter-unit pays preserved','liveRgsAcceptance':'not performed'})
+    dump(output/'configs/mystery_extreme_generation.json',{'sourceLibrary':str(base),'inputHashes':original_hashes,'sourceCodeHashes':{p.name:sha(p) for p in snapshot.glob('*.py')},'builderHashes':{name:hashlib.sha256(data).hexdigest() for name,data in builder_sources.items()},'existingValidationAppliesTo':'six original modes only; see mystery_extreme_validation.json for new mode','strictSdkQuarterUnitCompatibility':'not cleared; evaluated quarter-unit pays preserved','liveRgsAcceptance':'not performed'})
     shutil.copytree(snapshot,output/'source_snapshot')
-    for p in Path(__file__).parent.glob('*mystery_extreme*.py'):
-        shutil.copyfile(p,output/'source_snapshot'/p.name)
+    for name,data in builder_sources.items():
+        (output/'source_snapshot'/name).write_bytes(data)
     (output/'README.md').write_text('# The Gates Mystery Extreme — local candidate\n\nSeven modes. Original six book/lookup pairs are byte-identical to the input library. New MYSTERY_EXTREME costs 400x and selects 50/35/15. Normal/Super conditional distributions are retained; Hidden is separately reweighted. No outcomes or evaluated payouts edited.\n\nNOT UPLOADED / NOT PRODUCTION APPROVED. Based on a local pilot, not a confirmed deployed package. Quarter-unit platform compatibility and live RGS acceptance remain open. The long weak Super issue is a separate pending change; this build does not claim to fix it.\n\nSee configs/mystery_extreme_validation.json for exact RTP, full new-mode replay, risk/experience checks and hashes. Historical copied reports refer only to the input six modes.\n')
     print(json.dumps({k:report[k] for k in ['mode','cost','books','rtpExact','tierMix','tierMeansX','cvar001x','maxWinProbability','sixOriginalModesByteIdentical','status']},indent=2),flush=True)
     return report

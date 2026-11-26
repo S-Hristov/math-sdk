@@ -47,4 +47,13 @@ class ExtremeContract(unittest.TestCase):
             with self.assertRaises(ValueError): build(root,output)
             self.assertFalse(output.exists())
 
+    def test_build_provenance_uses_frozen_bytes_not_later_edits(self):
+        import tempfile
+        from pathlib import Path
+        from build_mystery_extreme import capture_sources
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)/'mystery_extreme.py';p.write_text('original')
+            snapshot=capture_sources(Path(tmp));p.write_text('later edit')
+            self.assertEqual(snapshot[p.name],b'original')
+
 if __name__=='__main__':unittest.main()
