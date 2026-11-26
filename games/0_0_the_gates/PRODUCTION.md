@@ -1,0 +1,117 @@
+# The Gates — full production artifacts
+
+## Contract
+
+Minimum 500,000 unique published outcomes per mode. Canonical Normal and safe
+Super supports each contain 500,000 distinct bonus RNG plans, not copies of the
+pilot and not repeated plans hidden behind new entry spins/IDs. Hidden support
+has 100,000 distinct plans. BASE/CHANCE ordinary and Feature-core supports each
+contain 100,000 unique paths.
+
+| Mode | Cost | Published records |
+|---|---:|---:|
+| BASE | 1 | 1,300,000 |
+| CHANCE | 2 | 1,300,000 |
+| FEATURE | 20 | 1,200,000 |
+| BONUS | 100 | 500,000 |
+| SUPER | 300 | 500,000 |
+| MYSTERY | 400 | 1,100,000 |
+| MYSTERY_EXTREME | 400 | 1,100,000 |
+
+Every mode targets 96.1% exact finite-book RTP. Existing cap, payout, reward,
+experience, scatter and tail checks remain active. Super duration constraints
+are defined in `SUPER-DURATION.md`; Extreme's separate Hidden law is defined in
+`MYSTERY-EXTREME.md`. Publication never edits evaluated awards.
+
+## Pipeline / reuse
+
+Canonical output: `games/0_0_the_gates/production-staging/`. Existing accepted
+libraries and candidate packages remain untouched. Frozen source lives inside
+the staging package, not a new game revision directory.
+
+`production_prepare.py` reads verified full-sized v12 production source pools
+whose gameplay math is byte-identical to the frozen v14 engine. It fully
+mathematically replays each retained record, rejects unsafe Super paths,
+checks unique canonical plan digests in SQLite, compiles each shared Feature
+entry, and independently replays that variant. Origin IDs/rows and source
+hashes remain available in private metadata and the SQLite support ledger.
+Public IDs are deterministic sequential indices after pool merging.
+
+All chunks/checkpoints are immutable and hash checked on resume. Work scheduling
+uses six spawn processes, chunks128 and at most twelve pending jobs. A same-data
+384-record qualification measured 1/4/6 workers: 13.956/3.663/2.870 seconds;
+6-worker speedup4.863x, efficiency81.05%; identical output hashes. Fresh runs
+should benchmark their own machine. Reserve15GiB disk; fail safely if exhausted.
+
+`production_finish.py fit` retains the original constrained fitter and exact
+integer repair, with `production_solver.py` removing only LP inequality rows
+provably redundant under the current variable box. Every original row and
+all equality constraints are rechecked, including after integer repair.
+Fit results cache by metadata/target/policy. A real50k-record fit exercises the
+large-N solver path, not just the small legacy solver.
+
+`production_finish.py publish` checks exact canonical event digest equality
+against fully replayed private metadata, validates mode envelopes and publishes
+compact SDK JSON as independent concatenated Zstd15 frames. This projection
+changes only IDs, trigger source and the Mystery selector envelope. It cannot
+change evaluated math. BASE/CHANCE and both Mystery mode payloads are identical
+and may share immutable physical storage, but retain separate weight tables.
+
+`production_verify.py` independently decodes every published frame, validates
+IDs/amounts/counters/mode envelopes, hash-binds scanned frames to each final
+compressed file, scans all CSV rows, checks exact RTP, Super duration, shared
+conditional Super weights, max-win mass and Mystery splits. It runs20M
+fixed-seed multinomial finite-LUT selections per mode, reports sampling CIs
+separately from exact enumeration and withholds statistical production signoff
+when convergence gates fail. No seed shopping; this is not independent fresh
+RNG gameplay generation.
+
+Current official file spec permits integer hundredths, including0.25x. The
+legacy local tenth-unit guard is not current format law. Each round must be
+<=1MiB and each compressed game-logic file must be <4GiB. Reference:
+https://stake-engine.com/docs/math/math-file-format
+
+## Commands
+
+Use the repository Python environment with `OPENBLAS_NUM_THREADS=1` and
+`OMP_NUM_THREADS=1`. Initial preparation (explicit immutable source paths):
+
+```sh
+python games/0_0_the_gates/production_prepare.py \
+  --stage games/0_0_the_gates/production-staging \
+  --source <existing-full-sized-v12-library> \
+  --engine-source <frozen-v14-source_snapshot> \
+  --minimum 500000 --workers 6 --chunk-size 128
+```
+
+Before fit, install the phase scripts/policies into the frozen snapshot and
+write `production_phase_manifest.json` with SHA256 of every frozen source file
+under `sourceHashes` (stage-relative paths). Do not change frozen source later.
+Then run in separate processes so metadata/solver memory is reclaimed:
+
+```sh
+python games/0_0_the_gates/production_finish.py fit --stage <stage>
+python games/0_0_the_gates/production_finish.py publish --stage <stage> --workers 6
+python games/0_0_the_gates/production_verify.py --stage <stage> --workers 6
+python games/0_0_the_gates/production_export.py --stage <stage> \
+  --frontend <fresh-pnpm-build-game-output> --destination <new-Downloads-folder>
+```
+
+Qualification-only artifacts below500k require explicit `--qualification` and
+can never pass the production exporter. The exporter preserves old Downloads
+packages, verifies the complete production report and creates frontend.zip
+with index.html at root, maths/index.json plus seven books/CSVs, and separate
+validation/source/provenance evidence. SHA256 manifest is written last.
+
+Unit tests:
+
+```sh
+python -m unittest games/0_0_the_gates/test_production_prepare.py \
+  games/0_0_the_gates/test_production_solver.py \
+  games/0_0_the_gates/test_production_verify.py
+```
+
+Use the game directory on PYTHONPATH when running those local-import tests.
+No Studio upload, remote acceptance, live-RGS persistence or visual signoff is
+implied by local upload-format validation. Exact output counts and resulting
+sampling warnings are recorded in the final package, not assumed in advance.
