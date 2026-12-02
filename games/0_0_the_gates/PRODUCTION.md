@@ -132,3 +132,41 @@ preserves the initial20M report, verifies all identities/convergence, attaches
 the long-run source/result and updates only QA reports/README/checksum manifest.
 It never edits books, weights or frontend. This signoff applies to finite-LUT
 statistical convergence only; not independent fresh gameplay or Studio approval.
+
+## Single-frame compatibility repack (2026-12-02)
+
+Studio synced the prior package, but Publish math returned generic ERR_INTERNAL.
+This does not identify a math defect or prove a platform outage. Keep the failed
+HTTP response/status/request ID for platform diagnosis (never share auth tokens).
+
+The parallel publisher concatenates thousands of independent Zstandard frames.
+That is valid Zstandard and passes the streaming local verifier. However, a
+single-frame decoder reads only128 rounds from the first frame; Studio's decoder
+behavior is not known. The SDK's final merge uses one continuous stream/frame.
+Use `production_repack.py` for a conservative SDK-style transport compatibility
+reupload. This is NOT a confirmed fix or proof of a server decoder defect.
+
+```sh
+python games/0_0_the_gates/production_repack.py \
+  --source-bundle <verified-Downloads-production-bundle> \
+  --destination <new-single-frame-Downloads-bundle> \
+  --workers 2 --threads 3 --level 14
+```
+
+This never regenerates outcomes or edits JSON, weights, payouts, modes, costs,
+RTP, sampling seed or frontend. Every source compressed hash is checked against
+the original manifest. Every new book is independently decoded by a SINGLE-FRAME
+decoder that must reach EOF only at physical file end. The whole decoded SHA256
+and ordered line count must exactly match the source (all frames consumed).
+All lookup/index/frontend hashes remain unchanged. The four-GiB file limit and
+15GiB free disk reserve remain hard gates. Identical event payloads may retain
+hard-linked names; each mode still has its original distinct weight CSV.
+
+Only15 required files go in maths/; no Finder metadata is copied. New hashes and
+byte/frame/count proof live in validation/repack_validation.json and READY.json.
+Previous full math/sampling evidence remains clearly labeled validation/original/;
+its compressed hashes describe the OLD bundle, not this transport repack.
+Keep the original bundle untouched. Replace the seven remote book files and
+check that Studio syncs changed compressed hashes before retrying Publish math.
+If it still fails, stop guessing: use the failed publish response/request ID
+and platform logs. Do not silently reduce the approved500k minimum or math law.
