@@ -3,6 +3,7 @@ import argparse,concurrent.futures as futures,contextlib,gc,hashlib,io,itertools
 from pathlib import Path
 from fractions import Fraction as F
 import zstandard as zstd
+from production_profile import minimum_records
 
 STAGE=None;ENGINE=None
 COSTS={'BASE':1,'CHANCE':2,'FEATURE':20,'BONUS':100,'SUPER':300,'MYSTERY':400,'MYSTERY_EXTREME':400}
@@ -20,8 +21,9 @@ def dump(p,v):
  p.parent.mkdir(parents=True,exist_ok=True);temp=p.with_suffix(p.suffix+'.tmp');temp.write_text(json.dumps(v,indent=2)+'\n');os.replace(temp,p)
 
 def initialize(stage):
- global STAGE,ENGINE
+ global STAGE,ENGINE,MODEL
  STAGE=Path(stage);sys.path.insert(0,str(STAGE/'source_snapshot'))
+ MODEL=json.loads((STAGE/'production_plan.json').read_text()).get('modelVersion',MODEL)
  import run
  ENGINE=run
  from super_duration import install_fitter_policy
@@ -49,7 +51,7 @@ def verify_prepared(stage):
  plan=json.loads((stage/'production_plan.json').read_text())
  if plan.get('qualificationOnly'):
   return {'qualificationOnly':True}
- if min(plan['modeCounts'].values())<500000:raise ValueError('Not full production')
+ minimum_records(plan)
  proof={}
  phase=stage/'production_phase_manifest.json'
  if not phase.exists():raise ValueError('Missing frozen phase/source manifest')
@@ -187,7 +189,7 @@ def publish_chunk(job):
    if n>=20:
     super_counts[2]+=w
     if actual['freeGameWins']>=300:super_counts[3]+=w
- blob=zstd.ZstdCompressor(level=15,write_checksum=True).compress(b''.join(raw));out=folder/(key+'.jsonl.zst');temp=out.with_suffix('.tmp');temp.write_bytes(blob);os.replace(temp,out)
+ blob=zstd.ZstdCompressor(level=6,write_checksum=True).compress(b''.join(raw));out=folder/(key+'.jsonl.zst');temp=out.with_suffix('.tmp');temp.write_bytes(blob);os.replace(temp,out)
  proof={'mode':mode,'start':start,'records':len(lines),'inputHash':input_hash,'compressedSha256':sha(out),'decodedSha256':hashlib.sha256(b''.join(raw)).hexdigest(),'payouts':payouts,'events':events,'maximumRoundBytes':maximum,'superCounts':super_counts,'minimumLongBonusX':minimum_long,'fullMathematicalReplay':True,'coverage':'fully replayed private records + exact canonical published-event digest equality + mode-envelope validation'}
  dump(done,proof);return str(done)
 
@@ -235,7 +237,9 @@ def publish(stage,workers=6,chunk_size=128):
     dump(done_file,proof);print(f'PUBLISHED {name}: {n:,}, shared immutable {reuse} payload',flush=True);continue
    start=0;total=moment=0;payout_sequence=[];events=maximum=0;super_counts=[0,0,0,0];minimum_long=None
    temp_book=book.with_suffix('.tmp');temp_csv=csv.with_suffix('.tmp')
-   with temp_book.open('wb')as bout,temp_csv.open('w')as cout:
+   decoded_hash=hashlib.sha256();decoded_bytes=0
+   params=zstd.ZstdCompressionParameters.from_level(12,window_log=21,threads=2)
+   with temp_book.open('wb')as raw_output,zstd.ZstdCompressor(compression_params=params).stream_writer(raw_output)as bout,temp_csv.open('w')as cout:
     for g in groups:
      weight=json.loads((stage/f'weights/{name}.{g}.json').read_text());root=stage if g=='feature'else private;source=iter(frames(root/f'pools/{g}.jsonl.zst'));meta=iter(array_rows(root/f'pools/{g}.metadata.json'));offset=0
      while offset<len(weight):
@@ -249,7 +253,9 @@ def publish(stage,workers=6,chunk_size=128):
        offset+=count;start+=count
       for future in pending:
        done=Path(future.result());p=json.loads(done.read_text());frame=done.with_name(done.name.removesuffix('.done.json')+'.jsonl.zst')
-       with frame.open('rb')as f:shutil.copyfileobj(f,bout,8<<20)
+       with frame.open('rb')as f,zstd.ZstdDecompressor().stream_reader(f)as decoded:
+        while block:=decoded.read(4<<20):
+         decoded_hash.update(block);decoded_bytes+=len(block);bout.write(block)
        values=weight # weights for CSV positions are read from the exact fitted group vector
        group_start=start-offset
        first=p['start']-group_start
@@ -266,7 +272,7 @@ def publish(stage,workers=6,chunk_size=128):
    if super_counts[0]:
     if F(super_counts[1],super_counts[0])>F(1,100)or F(super_counts[3],super_counts[2])<F(4,5)or minimum_long<500:raise ValueError('Serialized Super policy failed')
    os.replace(temp_book,book);os.replace(temp_csv,csv)
-   proof={'mode':name,'records':start,'compressedSha256':sha(book),'lookupSha256':sha(csv),'payoutSequencePickleMd5':hashlib.md5(pickle.dumps(payout_sequence)).hexdigest(),'events':events,'maximumRoundBytes':maximum,'compressedBytes':book.stat().st_size,'fullMathematicalReplay':True,'coverage':'fully replayed private records + exact canonical published-event digest equality + mode-envelope validation','exactRtp':str(F(moment,total*100*COSTS[name])),'superCounts':super_counts,'minimumLongBonusX':minimum_long}
+   proof={'mode':name,'records':start,'decodedSha256':decoded_hash.hexdigest(),'decodedBytes':decoded_bytes,'zstdFrames':1,'compressedSha256':sha(book),'lookupSha256':sha(csv),'payoutSequencePickleMd5':hashlib.md5(pickle.dumps(payout_sequence)).hexdigest(),'events':events,'maximumRoundBytes':maximum,'compressedBytes':book.stat().st_size,'fullMathematicalReplay':True,'coverage':'fully replayed private records + exact canonical published-event digest equality + mode-envelope validation','exactRtp':str(F(moment,total*100*COSTS[name])),'superCounts':super_counts,'minimumLongBonusX':minimum_long}
    dump(done_file,proof);print(f'PUBLISHED {name}: {start:,}, {book.stat().st_size:,} bytes; full replay PASS',flush=True)
  write_configs(stage,reports)
 
@@ -276,7 +282,7 @@ def write_configs(stage,reports):
  from artifacts import write_configs as original,dump_json
  from super_duration import REWARD_KIND_TARGETS,POLICY_VERSION
  from mystery_extreme import MIX
- info={'gameId':'0_0_the_gates','modelVersion':MODEL,'production':not json.loads((stage/'production_plan.json').read_text()).get('qualificationOnly',False),'minimumBooksPerMode':500000,'samplingScheme':'production-reused-evaluated-shared-plans-v1','seed':20261126,'booksPerModeByMode':json.loads((stage/'production_plan.json').read_text())['modeCounts'],'status':'FULL_VOLUME_LOCAL_CHECKS_PASSED_NOT_YET_STUDIO_ACCEPTED','sourceSnapshot':'source_snapshot'}
+ info={'gameId':'0_0_the_gates','modelVersion':MODEL,'production':not json.loads((stage/'production_plan.json').read_text()).get('qualificationOnly',False),'minimumBooksPerMode':0 if json.loads((stage/'production_plan.json').read_text()).get('qualificationOnly')else minimum_records(json.loads((stage/'production_plan.json').read_text())),'samplingScheme':'production-reused-evaluated-shared-plans-v1','seed':20261126,'booksPerModeByMode':json.loads((stage/'production_plan.json').read_text())['modeCounts'],'status':'FULL_VOLUME_LOCAL_CHECKS_PASSED_NOT_YET_STUDIO_ACCEPTED','sourceSnapshot':'source_snapshot'}
  original(stage,reports,info)
  index_path=stage/'publish_files/index.json';index=json.loads(index_path.read_text());index['modes'].append({'name':'MYSTERY_EXTREME','cost':400,'events':'books_MYSTERY_EXTREME.jsonl.zst','weights':'lookUpTable_MYSTERY_EXTREME_0.csv'});dump(index_path,index)
  fe_path=stage/'configs/config_fe_0_0_the_gates.json';fe=json.loads(fe_path.read_text());fe['betModes']['MYSTERY_EXTREME']={'cost':400,'rtp':.961,'max_win':25000,'feature':False,'buyBonus':True};fe['theGates']['modelVersion']=MODEL
@@ -291,6 +297,6 @@ def write_configs(stage,reports):
 if __name__=='__main__':
  p=argparse.ArgumentParser(description=__doc__);p.add_argument('--qualification',action='store_true');p.add_argument('phase',choices=['fit','publish']);p.add_argument('--stage',type=Path,required=True);p.add_argument('--workers',type=int,default=6);a=p.parse_args();stage=a.stage.resolve()
  plan=json.loads((stage/'production_plan.json').read_text())
- if min(plan['modeCounts'].values())<500000 and not a.qualification:raise ValueError('Production requires >=500000 records per mode; qualification flag is test-only')
+ if not a.qualification:minimum_records(plan)
  if a.phase=='fit':fit(stage)
  else:publish(stage,a.workers)

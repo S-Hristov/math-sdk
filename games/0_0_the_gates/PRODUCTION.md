@@ -170,3 +170,45 @@ Keep the original bundle untouched. Replace the seven remote book files and
 check that Studio syncs changed compressed hashes before retrying Publish math.
 If it still fails, stop guessing: use the failed publish response/request ID
 and platform logs. Do not silently reduce the approved500k minimum or math law.
+
+## Explicit100k-minimum shared-plan profile (2026-12-03)
+
+User reduced requested volume after a publish failure on the7M-record package.
+The existing shared bonus-plan invariant is retained:100k Normal plans,100k safe
+Super plans,20k Hidden plans and20k each ordinary/Feature-core paths. Thus the
+published counts are BASE/CHANCE260k each, FEATURE240k, BONUS/SUPER100k each,
+MYSTERY/MYSTERY_EXTREME220k each;1.4M total. This is a100k MINIMUM profile, not
+exactly100k per mixed mode. Exact100k everywhere would require different bonus
+subsets or artificial entry-plan padding; neither is done here.
+
+`production_profile.py` accepts that reduced floor only under the explicit
+`user-approved-100k-shared-20261203` tag and exact shared-pool/count contract.
+The original untagged500k floor remains intact. Qualification builds cannot be
+exported as this approved-volume profile.
+
+`production_reduce.py --source-stage <previous-full-stage> --stage <reduced-stage>`
+selects deterministic unique paths by stable plan/event digest with seed20261203,
+preserves all max-win/1000x anchors and low repair anchors, and copies original
+private JSON lines unchanged. Every selected row is bound to the old complete
+replay checkpoints, metadata hashes, origin IDs and paired Feature plan IDs.
+Original pools and accepted/previous Downloads packages remain unchanged.
+
+Refit from scratch on reduced support; never truncate a public CSV or reuse its
+old weights after removing outcomes. All reward/scatter/experience, max-win,
+Super duration/recoup, Mystery splits, RTP and shared-law gates remain hard.
+Production publication now writes ONE final Zstandard frame directly, using
+level12,2MiB window and bounded two-thread streaming. Independent chunk-to-final
+decoded SHA256 checks and a single-frame decoder bind all verified rows to the
+upload file, not just its first128 rounds. All published files stay<4GiB.
+
+The validated single-frame publication path was qualified on60858 existing
+small-fixture records; the actual reduced package must still pass its own full
+scan and a single predeclared20B finite-LUT selections/mode (seed20261126).
+This is not independent fresh gameplay simulation, server acceptance or proof
+that size was the cause of the unknown Studio publish error.
+
+Run fit/publish/verify/export as above without a qualification flag. Supply
+`production_verify.py --draws 20000000000` for the predeclared long test.
+Only new-stage logs and selected-support provenance enter reduced exports.
+Frontend is the unchanged previously tested build; unfinished user font work
+is not included or modified.

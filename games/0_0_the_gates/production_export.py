@@ -1,12 +1,14 @@
 """Export only verified production upload payloads. Never modifies prior packages."""
 import argparse,datetime,hashlib,json,os,shutil,subprocess,zipfile
 from pathlib import Path
+from production_profile import minimum_records
 from production_finish import sha,dump,COSTS
 
 
 def export(stage,destination,frontend):
+ plan=json.loads((stage/'production_plan.json').read_text());minimum=minimum_records(plan)
  report=json.loads((stage/'configs/production_validation.json').read_text())
- if report['status']!='PASS_LOCAL_UPLOAD_FORMAT_AND_EXACT_MATH'or set(report['modes'])!=set(COSTS)or min(v['records']for v in report['modes'].values())<500000:raise ValueError('Only full verified production package can export')
+ if report['status']!='PASS_LOCAL_UPLOAD_FORMAT_AND_EXACT_MATH'or set(report['modes'])!=set(COSTS)or min(v['records']for v in report['modes'].values())<minimum:raise ValueError('Only full verified production package can export')
  if not(frontend/'index.html').is_file():raise ValueError('Missing built frontend index')
  if shutil.disk_usage(destination.parent if destination.parent.exists()else destination.parent.parent).free<15*1024**3:raise RuntimeError('Insufficient free reserve for export')
  marker=destination/'READY.json'
@@ -34,9 +36,10 @@ def export(stage,destination,frontend):
  validation=destination/'validation';shutil.copytree(stage/'configs',validation/'configs');shutil.copytree(stage/'forces',validation/'forces');shutil.copytree(stage/'source_snapshot',validation/'source_snapshot',ignore=shutil.ignore_patterns('__pycache__','*.pyc'))
  for name in ['production_plan.json','production_phase_manifest.json','prepared.json','fit_complete.json','fit_reports.json','fit_duration.json','fit_shared.json','fit_diagnostics.json','published_complete.json']:
   shutil.copy2(stage/name,validation/name)
- for name in ['checkpoints','inputs','published']+(['phase_attempts']if(stage/'phase_attempts').exists()else[]):
-  shutil.copytree(stage/name,validation/name)
- for source in ['/private/tmp/gates-production-scaling.json','/private/tmp/gates-production-group-compression.json','/private/tmp/gates-production-unit-tests.log','/private/tmp/gates-production-large-solver-qualification.log','/private/tmp/gates-production-frontend-tests.log','/private/tmp/gates-production-typescript.log','/private/tmp/gates-production-frontend-build.log','/private/tmp/gates-production-fit.log','/private/tmp/gates-production-prepare.log','/private/tmp/gates-production-publication.log','/private/tmp/gates-production-verification.log']:
+ for name in ['checkpoints','inputs','selection','published']+(['phase_attempts']if(stage/'phase_attempts').exists()else[]):
+  if(stage/name).exists():shutil.copytree(stage/name,validation/name)
+ reduced_logs=['/private/tmp/gates-reduced-prepare.log','/private/tmp/gates-reduced-fit.log','/private/tmp/gates-reduced-publish.log','/private/tmp/gates-reduced-verify.log','/private/tmp/gates-reduced-unit-tests.log']
+ for source in reduced_logs if plan.get('buildProfile') else ['/private/tmp/gates-production-scaling.json','/private/tmp/gates-production-group-compression.json','/private/tmp/gates-production-unit-tests.log','/private/tmp/gates-production-large-solver-qualification.log','/private/tmp/gates-production-frontend-tests.log','/private/tmp/gates-production-typescript.log','/private/tmp/gates-production-frontend-build.log','/private/tmp/gates-production-fit.log','/private/tmp/gates-production-prepare.log','/private/tmp/gates-production-publication.log','/private/tmp/gates-production-verification.log']:
   p=Path(source)
   if p.is_file():shutil.copy2(p,validation/p.name)
  mode_text='\n'.join(f'| {name} | {COSTS[name]}x | {v["records"]:,} | {v["rtp"]:.12%} | {v["compressedBytes"]/(1<<30):.3f} |'for name,v in report['modes'].items())
@@ -52,8 +55,8 @@ Mode | Cost | Unique records | Exact finite-book RTP | compressed GiB
 {mode_text}
 
 MATH AND QA
-- At least 500,000 actual unique outcomes per mode; no pilot duplication.
-- 500,000 distinct canonical Normal and 500,000 distinct safe Super RNG plans.
+- At least {minimum:,} actual unique outcomes per mode; no pilot duplication.
+- {plan['poolCounts']['normal']:,} distinct canonical Normal and {plan['poolCounts']['super']:,} distinct safe Super RNG plans.
 - Mixed modes retain complete canonical bonus-plan support; Feature entries are recompiled and fully mathematically replayed.
 - Super 30+ actually played spins: bonus-only payout >=500x, conditional probability <=1%.
 - At least 80% of Super 20+ spin rounds pay >=300x bonus-only; exact observed rates in validation/configs/production_validation.json.
@@ -61,8 +64,8 @@ MATH AND QA
 - All seven serialized LUT RTPs recomputed exactly; target96.1%; tolerance1e-8.
 - Every unique canonical and Feature book mathematically re-evaluated. Every published math event stream matched by exact canonical digest. Every unique published file independently decoded/scanned; shared identical payloads hash-verified for their other mode.
 - Nonnegative integer hundredths valid under current official file spec: https://stake-engine.com/docs/math/math-file-format
-- Every round <=1MiB, every compressed game-logic file <4GiB.
-- Frontend394 tests + TypeScript + pnpm run build-game the-gates passed.
+- Every round <=1MiB, every compressed game-logic file <4GiB; ONE Zstd frame/book, SDK-style2MiB window.
+- Included frontend is the unchanged previously tested build:394 tests + TypeScript + pnpm run build-game the-gates passed for that build; user font edits are not included.
 - Existing source pools, accepted libraries, prior Downloads bundles and unfinished user font edits unchanged.
 
 LIMITS / NO FALSE SIGNOFF
@@ -79,7 +82,7 @@ No boards, rewards, paytable or evaluated payouts edited to force RTP.
 Downloads book files are immutable same-volume hard links where possible, not symbolic links. They remain valid independently of staging path existence.
 ''')
  hashes={str(p.relative_to(destination)):sha(p)for p in sorted(destination.rglob('*'))if p.is_file()}
- dump(marker,{'status':'FULL_VOLUME_LOCAL_UPLOAD_READY_NOT_STUDIO_ACCEPTED','builtUtc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'recordsByMode':{k:v['records']for k,v in report['modes'].items()},'sha256':hashes})
+ dump(marker,{'status':'FULL_VOLUME_LOCAL_UPLOAD_READY_NOT_STUDIO_ACCEPTED','builtUtc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'recordsByMode':{k:v['records']for k,v in report['modes'].items()},'minimumBooksPerMode':minimum,'buildProfile':plan.get('buildProfile','original-500k-production'),'volumeInterpretation':plan.get('interpretation','Original500k minimum'),'sha256':hashes})
  print('EXPORTED verified full production '+str(destination),flush=True)
 
 if __name__=='__main__':

@@ -9,6 +9,8 @@ from fractions import Fraction as F
 from pathlib import Path
 import numpy as np
 import zstandard as zstd
+from production_profile import minimum_records
+from production_repack import scan_single_frame
 from production_finish import COSTS,GROUPS,sha,dump,frames,initialize,verify_prepared,check_fit
 
 
@@ -59,9 +61,11 @@ def validate(stage,workers=6,draws=20000000,qualification=False):
  fe_file=stage/'configs'/config['frontendConfig']['file'];fe=json.loads(fe_file.read_text())
  if sha(fe_file)!=config['frontendConfig']['sha256']or set(shelves)!=set(COSTS)or set(fe['betModes'])!=set(COSTS):raise ValueError('Config mismatch')
  if sha(stage/'forces'/config['standardForceFile']['file'])!=config['standardForceFile']['sha256']:raise ValueError('Force hash mismatch')
- if not qualification and(min(plan['modeCounts'].values())<500000 or plan.get('qualificationOnly')):raise ValueError('Pilot is never production')
- result={'status':'QUALIFICATION_ONLY'if qualification else'PASS_LOCAL_UPLOAD_FORMAT_AND_EXACT_MATH','model':'the-gates-production-7-super30-20261126','officialFormatSpec':'https://stake-engine.com/docs/math/math-file-format','publicationAcceptance':'NOT_UPLOADED_OR_STUDIO_ACCEPTED','mathematicalReplayCoverage':'All unique private canonical and Feature variants fully re-evaluated; exact canonical event digests checked for every published record. Independent complete serialization scan below.','drawsPerMode':draws,'seed':20261126,'simulationMethod':'Seeded multinomial of actual finite-LUT selections; not fresh gameplay generation','statisticalProductionSignoff':False,'modes':{},'warnings':[]}
- fit_duration=json.loads((stage/'fit_duration.json').read_text());rng=np.random.default_rng(20261126);shared=None
+ if not qualification:
+  minimum_records(plan)
+  if plan.get('qualificationOnly'):raise ValueError('Pilot is never production')
+ result={'status':'QUALIFICATION_ONLY'if qualification else'PASS_LOCAL_UPLOAD_FORMAT_AND_EXACT_MATH','model':plan.get('modelVersion','the-gates-production-7-super30-20261126'),'officialFormatSpec':'https://stake-engine.com/docs/math/math-file-format','publicationAcceptance':'NOT_UPLOADED_OR_STUDIO_ACCEPTED','mathematicalReplayCoverage':'All unique private canonical and Feature variants fully re-evaluated; exact canonical event digests checked for every published record. Independent complete serialization scan below.','drawsPerMode':draws,'seed':20261126,'simulationMethod':'Seeded multinomial of actual finite-LUT selections; not fresh gameplay generation','statisticalProductionSignoff':False,'modes':{},'warnings':[]}
+ fit_duration=json.loads((stage/'fit_duration.json').read_text());rng=np.random.default_rng(20261126);shared=None;transport_cache={}
  with futures.ProcessPoolExecutor(max_workers=workers,mp_context=mp.get_context('spawn'))as pool:
   for mode in index['modes']:
    name=mode['name'];cost=COSTS[name];shelf=shelves[name];book=stage/'publish_files'/mode['events'];lut=stage/'publish_files'/mode['weights'];proof=json.loads((stage/'published'/f'{name}.json').read_text())
@@ -72,7 +76,7 @@ def validate(stage,workers=6,draws=20000000,qualification=False):
    if book.stat().st_size>=(1<<32)-1 or bh!=proof['compressedSha256']or lh!=proof['lookupSha256']or bh!=shelf['booksFile']['sha256']or lh!=shelf['tables'][0]['sha256']:raise ValueError('Public file hash/size mismatch')
    if sha(stage/'forces'/shelf['forceFile']['file'])!=shelf['forceFile']['sha256']:raise ValueError('Mode force mismatch')
    original=proof.get('payloadReusedFrom',name);done_files=sorted((stage/'publication_chunks'/original).glob('*.done.json'))
-   n=total=moment=events=maximum=0;long_min=None;counts=[0,0,0,0];tier_weights={t:0 for t in ['normal','super','hidden']};weights=[];payouts=[];super_weights=[];compressed_hash=hashlib.sha256()
+   n=total=moment=events=maximum=0;long_min=None;counts=[0,0,0,0];tier_weights={t:0 for t in ['normal','super','hidden']};weights=[];payouts=[];super_weights=[];decoded_hash=hashlib.sha256()
    # Bounded scheduling. No eager millions-of-task queue.
    with lut.open()as f:
     lookup=iter(csv.reader(f));it=iter(done_files)
@@ -82,8 +86,8 @@ def validate(stage,workers=6,draws=20000000,qualification=False):
      jobs=[pool.submit(scan_frame,str(p))for p in batch]
      for done,job in zip(batch,jobs):
       scan=json.loads(Path(job.result()).read_text());frame=done.with_name(done.name.removesuffix('.done.json')+'.jsonl.zst')
-      with frame.open('rb')as raw:
-       for block in iter(lambda:raw.read(8<<20),b''):compressed_hash.update(block)
+      with frame.open('rb')as raw,zstd.ZstdDecompressor().stream_reader(raw)as decoded:
+       for block in iter(lambda:decoded.read(4<<20),b''):decoded_hash.update(block)
       events+=scan['events'];maximum=max(maximum,scan['maximumRoundBytes'])
       for identifier,payout,tier,spins,bonus_string in scan['rows']:
        row=next(lookup,None)
@@ -100,7 +104,10 @@ def validate(stage,workers=6,draws=20000000,qualification=False):
          if bonus>=300:counts[3]+=w
      print(f'SCAN {name}: {n:,}/{plan["modeCounts"][name]:,}',flush=True)
     if next(lookup,None)is not None:raise ValueError('Extra lookup rows')
-   if compressed_hash.hexdigest()!=bh:raise ValueError('Scanned frames differ from assembled public file')
+   if bh not in transport_cache:transport_cache[bh]=scan_single_frame(book)
+   transport=transport_cache[bh]
+   if transport['decodedSha256']!=decoded_hash.hexdigest()or transport['records']!=n:raise ValueError('Scanned frame bytes differ from single-frame public file')
+   if transport['decodedSha256']!=proof['decodedSha256']or transport['decodedBytes']!=proof['decodedBytes']:raise ValueError('Publication transport proof differs')
    if total!=LOOKUP_SCALE or total>=1<<64 or n!=plan['modeCounts'][name]or n!=shelf['bookLength']or n!=proof['records']:raise ValueError('Record count/total mismatch')
    if counts!=proof['superCounts']or(str(long_min)if long_min is not None else None)!=(str(F(str(proof['minimumLongBonusX'])))if proof['minimumLongBonusX']is not None else None):raise ValueError('Independent Super count/minimum mismatch')
    exact=F(moment,total*100*cost)
@@ -124,10 +131,10 @@ def validate(stage,workers=6,draws=20000000,qualification=False):
    if payout_md5!=proof['payoutSequencePickleMd5']:raise ValueError('Payout order digest mismatch')
    probability=np.asarray(weights,dtype=np.float64)/total;values=np.asarray(payouts,dtype=np.float64)/(100*cost);sample_counts=rng.multinomial(draws,probability);sample=float(sample_counts@values/draws);theory=float(exact);se=math.sqrt(float(probability@((values-theory)**2))/draws);ci=[sample-1.96*se,sample+1.96*se];tolerance=.002;converged=ci[0]>=.961-tolerance and ci[1]<=.961+tolerance
    warning=[]
-   if not converged:warning.append('20M finite-LUT sampling CI not fully inside RTP ±0.2 percentage points; exact finite law passes, statistical production signoff withheld')
+   if not converged:warning.append(f'{draws:,} finite-LUT selections/mode: CI not fully inside RTP ±0.2 percentage points; exact finite law passes, statistical production signoff withheld')
    if se and abs(sample-theory)>1.96*se:warning.append('95% interval excludes exact law; seed retained, no seed shopping')
    for w in warning:result['warnings'].append(name+': '+w)
-   result['modes'][name]={'records':n,'compressedBytes':book.stat().st_size,'sha256':bh,'lookupSha256':lh,'exactRtp':str(exact),'rtp':theory,'minimum30PlusBonusX':float(long_min)if long_min is not None else None,'probability30PlusGivenSuper':str(p30)if p30 is not None else None,'recoupProbabilityGiven20PlusSuper':str(recoup)if recoup is not None else None,'maximumRoundBytes':maximum,'independentSerializationScan':True,'fullMathProjectionDigestMatch':True,'superSharedWeightLawIdentical':bool(counts[0]),'simulation':{'draws':draws,'sampleRtp':sample,'standardError':se,'approx95Interval':ci,'tolerance':tolerance,'statisticalConvergencePassed':converged},'warnings':warning}
+   result['modes'][name]={'records':n,'compressedBytes':book.stat().st_size,'sha256':bh,'lookupSha256':lh,'exactRtp':str(exact),'rtp':theory,'minimum30PlusBonusX':float(long_min)if long_min is not None else None,'probability30PlusGivenSuper':str(p30)if p30 is not None else None,'recoupProbabilityGiven20PlusSuper':str(recoup)if recoup is not None else None,'maximumRoundBytes':maximum,'zstdFrames':1,'decodedSha256':transport['decodedSha256'],'decodedBytes':transport['decodedBytes'],'independentSerializationScan':True,'fullMathProjectionDigestMatch':True,'superSharedWeightLawIdentical':bool(counts[0]),'simulation':{'draws':draws,'sampleRtp':sample,'standardError':se,'approx95Interval':ci,'tolerance':tolerance,'statisticalConvergencePassed':converged},'warnings':warning}
    dump(stage/'configs'/f'books_{name}.verification.json',{'file_hash':bh,'num_entries':n,'payout_hash':payout_md5,'num_events':events})
    print(f'VERIFIED {name}: {n:,} records, exact RTP {theory:.12%}; Super30 {p30}',flush=True)
  result['statisticalProductionSignoff']=all(v['simulation']['statisticalConvergencePassed']for v in result['modes'].values())
