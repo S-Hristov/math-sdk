@@ -25,4 +25,31 @@ class ScanTests(unittest.TestCase):
   with tempfile.TemporaryDirectory()as d:
    done=self.fixture(Path(d));frame=Path(d)/'0000000000.jsonl.zst';frame.write_bytes(frame.read_bytes()+b'x')
    with self.assertRaises(ValueError):v.scan_frame(done)
+
+class SymbolScanTests(unittest.TestCase):
+ def test_counts_paid_bonus_symbols_from_actual_published_events(self):
+  with tempfile.TemporaryDirectory()as d:
+   folder=Path(d)
+   events=[{'type':'freeSpinTrigger','tier':'normal','source':'buy'},
+    {'type':'updateFreeSpin'},
+    {'type':'cascadeWin','wins':[{'symbol':'SUN_MEDALLION'},{'symbol':'AMBER_GEM'}]},
+    {'type':'freeSpinEnd','spinsPlayed':1,'amount':270},
+    {'type':'finalWin','amount':270}]
+   events=[dict(e,index=i)for i,e in enumerate(events)]
+   book={'id':0,'events':events,'payoutMultiplier':270,'criteria':'normal','baseGameWins':0,'freeGameWins':2.7}
+   line=json.dumps(book,separators=(',',':'))+'\n';frame=folder/'0000000000.jsonl.zst';frame.write_bytes(zstd.ZstdCompressor().compress(line.encode()));done=folder/'0000000000.done.json'
+   done.write_text(json.dumps({'start':0,'mode':'BONUS','compressedSha256':v.sha(frame),'payouts':[270],'records':1,'events':len(events),'maximumRoundBytes':len(line.encode())}))
+   metrics=json.loads(Path(v.scan_frame(done)).read_text())['symbolMetrics'][0]
+   self.assertEqual((metrics['clusters'],metrics['premiumClusters'],metrics['premiumBonus']),(2,1,1))
+   self.assertEqual(metrics['SUN_MEDALLION'],1);self.assertEqual(metrics['AMBER_GEM'],1)
+
+ def test_cache_is_invalidated_by_symbol_collector_source_hash(self):
+  from unittest.mock import patch
+  with tempfile.TemporaryDirectory()as d:
+   done=ScanTests().fixture(Path(d));cache=Path(v.scan_frame(done));previous=json.loads(cache.read_text());original=v.sha
+   with patch.object(v,'sha',side_effect=lambda p:'0'*64 if p.name=='symbol_participation.py'else original(p)):
+    current=json.loads(Path(v.scan_frame(done)).read_text())
+   self.assertNotEqual(previous['codeSha256'],current['codeSha256'])
+   self.assertEqual(current['rows'],previous['rows'])
+
 if __name__=='__main__':unittest.main()

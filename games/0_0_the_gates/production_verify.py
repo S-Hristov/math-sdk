@@ -17,11 +17,13 @@ from production_finish import COSTS,GROUPS,sha,dump,frames,initialize,verify_pre
 def scan_frame(done_path):
  done=Path(done_path);p=json.loads(done.read_text());frame=done.with_name(done.name.removesuffix('.done.json')+'.jsonl.zst')
  if sha(frame)!=p['compressedSha256']:raise ValueError('Publication frame hash mismatch')
- cache=done.with_suffix('.scan.json');code=sha(Path(__file__))
+ import symbol_participation
+ cache=done.with_suffix('.scan.json');code=hashlib.sha256((sha(Path(__file__))+sha(Path(symbol_participation.__file__))).encode()).hexdigest()
  if cache.exists():
   previous=json.loads(cache.read_text())
   if previous['codeSha256']==code and previous['compressedSha256']==p['compressedSha256']:return str(cache)
- rows=[];largest=events=0
+ rows=[];symbol_rows=[];largest=events=0
+ from symbol_participation import symbol_metrics
  for j,line in enumerate(frames(frame)):
   b=json.loads(line);identifier=p['start']+j;pay=b['payoutMultiplier'];es=b['events']
   if set(b)!={'id','events','payoutMultiplier','criteria','baseGameWins','freeGameWins'}:raise ValueError('SDK book field set mismatch')
@@ -44,9 +46,9 @@ def scan_frame(done_path):
   if tier=='super'and spins>=30 and bonus<500:raise ValueError('Super30 below500x')
   size=len(line.encode());largest=max(largest,size);events+=len(es)
   if size>1<<20:raise ValueError('Round exceeds1MiB')
-  rows.append([identifier,pay,tier,spins,str(bonus)])
+  rows.append([identifier,pay,tier,spins,str(bonus)]);symbol_rows.append(symbol_metrics(es))
  if len(rows)!=p['records']or events!=p['events']or largest!=p['maximumRoundBytes']:raise ValueError('Frame statistics mismatch')
- dump(cache,{'compressedSha256':p['compressedSha256'],'codeSha256':code,'rows':rows,'events':events,'maximumRoundBytes':largest})
+ dump(cache,{'compressedSha256':p['compressedSha256'],'codeSha256':code,'rows':rows,'symbolMetrics':symbol_rows,'events':events,'maximumRoundBytes':largest})
  return str(cache)
 
 
@@ -76,6 +78,8 @@ def validate(stage,workers=6,draws=20000000,qualification=False):
    if book.stat().st_size>=(1<<32)-1 or bh!=proof['compressedSha256']or lh!=proof['lookupSha256']or bh!=shelf['booksFile']['sha256']or lh!=shelf['tables'][0]['sha256']:raise ValueError('Public file hash/size mismatch')
    if sha(stage/'forces'/shelf['forceFile']['file'])!=shelf['forceFile']['sha256']:raise ValueError('Mode force mismatch')
    original=proof.get('payloadReusedFrom',name);done_files=sorted((stage/'publication_chunks'/original).glob('*.done.json'))
+   from collections import Counter
+   symbol_counts={t:Counter() for t in ('normal','super','hidden')}
    n=total=moment=events=maximum=0;long_min=None;counts=[0,0,0,0];tier_weights={t:0 for t in ['normal','super','hidden']};weights=[];payouts=[];super_weights=[];decoded_hash=hashlib.sha256()
    # Bounded scheduling. No eager millions-of-task queue.
    with lut.open()as f:
@@ -89,13 +93,17 @@ def validate(stage,workers=6,draws=20000000,qualification=False):
       with frame.open('rb')as raw,zstd.ZstdDecompressor().stream_reader(raw)as decoded:
        for block in iter(lambda:decoded.read(4<<20),b''):decoded_hash.update(block)
       events+=scan['events'];maximum=max(maximum,scan['maximumRoundBytes'])
-      for identifier,payout,tier,spins,bonus_string in scan['rows']:
+      for row_index,(identifier,payout,tier,spins,bonus_string) in enumerate(scan['rows']):
        row=next(lookup,None)
        if row is None or len(row)!=3 or any(not re.fullmatch('[0-9]+',v)for v in row):raise ValueError('Non-uint64 plain CSV')
        i,w,p=map(int,row)
        if i!=n or identifier!=n or p!=payout or not 0<w<1<<64 or p>=1<<64:raise ValueError('LUT/book row mismatch')
        bonus=F(bonus_string);weights.append(w);payouts.append(p);total+=w;moment+=w*p;n+=1
-       if tier:tier_weights[tier]+=w
+       if tier:
+        tier_weights[tier]+=w
+        metrics=scan['symbolMetrics'][row_index]
+        if metrics.get('tier')!=tier:raise ValueError('Scanned symbol tier mismatch')
+        symbol_counts[tier].update({k:v*w for k,v in metrics.items() if k!='tier'})
        if tier=='super':
         super_weights.append(w);counts[0]+=w
         if spins>=30:counts[1]+=w;long_min=bonus if long_min is None else min(long_min,bonus)
@@ -135,6 +143,9 @@ def validate(stage,workers=6,draws=20000000,qualification=False):
    if se and abs(sample-theory)>1.96*se:warning.append('95% interval excludes exact law; seed retained, no seed shopping')
    for w in warning:result['warnings'].append(name+': '+w)
    result['modes'][name]={'records':n,'compressedBytes':book.stat().st_size,'sha256':bh,'lookupSha256':lh,'exactRtp':str(exact),'rtp':theory,'minimum30PlusBonusX':float(long_min)if long_min is not None else None,'probability30PlusGivenSuper':str(p30)if p30 is not None else None,'recoupProbabilityGiven20PlusSuper':str(recoup)if recoup is not None else None,'maximumRoundBytes':maximum,'zstdFrames':1,'decodedSha256':transport['decodedSha256'],'decodedBytes':transport['decodedBytes'],'independentSerializationScan':True,'fullMathProjectionDigestMatch':True,'superSharedWeightLawIdentical':bool(counts[0]),'simulation':{'draws':draws,'sampleRtp':sample,'standardError':se,'approx95Interval':ci,'tolerance':tolerance,'statisticalConvergencePassed':converged},'warnings':warning}
+   if plan.get('symbolParticipationPolicy'):
+    from symbol_participation import check as check_symbols
+    result['modes'][name]['symbolParticipation']=check_symbols([({'triggerTier':t,'symbolMetrics':{'tier':t,**dict(c)}},1) for t,c in symbol_counts.items() if c['bonuses']])
    dump(stage/'configs'/f'books_{name}.verification.json',{'file_hash':bh,'num_entries':n,'payout_hash':payout_md5,'num_events':events})
    print(f'VERIFIED {name}: {n:,} records, exact RTP {theory:.12%}; Super30 {p30}',flush=True)
  result['statisticalProductionSignoff']=all(v['simulation']['statisticalConvergencePassed']for v in result['modes'].values())

@@ -38,6 +38,11 @@ def export(stage,destination,frontend):
   shutil.copy2(stage/name,validation/name)
  for name in ['checkpoints','inputs','selection','published']+(['phase_attempts']if(stage/'phase_attempts').exists()else[]):
   if(stage/name).exists():shutil.copytree(stage/name,validation/name)
+ for name in ['generation_source','symbol_measurements','support_refresh']:
+  if(stage/name).exists():shutil.copytree(stage/name,validation/name,ignore=shutil.ignore_patterns('__pycache__','*.pyc'))
+ if(stage/'fresh_symbol_plans').exists():
+  for p in (stage/'fresh_symbol_plans').rglob('*.done.json'):
+   out=validation/'fresh_symbol_plan_proofs'/p.relative_to(stage/'fresh_symbol_plans');out.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(p,out)
  reduced_logs=['/private/tmp/gates-reduced-prepare.log','/private/tmp/gates-reduced-fit.log','/private/tmp/gates-reduced-publish.log','/private/tmp/gates-reduced-verify.log','/private/tmp/gates-reduced-unit-tests.log']
  for source in reduced_logs if plan.get('buildProfile') else ['/private/tmp/gates-production-scaling.json','/private/tmp/gates-production-group-compression.json','/private/tmp/gates-production-unit-tests.log','/private/tmp/gates-production-large-solver-qualification.log','/private/tmp/gates-production-frontend-tests.log','/private/tmp/gates-production-typescript.log','/private/tmp/gates-production-frontend-build.log','/private/tmp/gates-production-fit.log','/private/tmp/gates-production-prepare.log','/private/tmp/gates-production-publication.log','/private/tmp/gates-production-verification.log']:
   p=Path(source)

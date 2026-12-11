@@ -28,6 +28,9 @@ def initialize(stage):
  ENGINE=run
  from super_duration import install_fitter_policy
  install_fitter_policy()
+ if json.loads((STAGE/'production_plan.json').read_text()).get('symbolParticipationPolicy'):
+  from symbol_participation import install_fitter_policy as install_symbols
+  install_symbols()
 
 def frames(path):
  with path.open('rb')as raw,zstd.ZstdDecompressor().stream_reader(raw)as stream:
@@ -55,7 +58,8 @@ def verify_prepared(stage):
  proof={}
  phase=stage/'production_phase_manifest.json'
  if not phase.exists():raise ValueError('Missing frozen phase/source manifest')
- for file,h in json.loads(phase.read_text())['sourceHashes'].items():
+ frozen=json.loads(phase.read_text())
+ for file,h in {**frozen['sourceHashes'],**frozen.get('generationSourceHashes',{})}.items():
   if sha(stage/file)!=h:raise ValueError('Frozen source changed: '+file)
  for g,count in plan['poolCounts'].items():
   checkpoint=stage/'checkpoints'/f'{g}.json';r=json.loads(checkpoint.read_text())
@@ -132,6 +136,9 @@ def fit(stage):
   groups=list(MIX)if name=='MYSTERY_EXTREME'else list(MODE_GROUP_WEIGHTS[name]);records=fp if name=='FEATURE'else pools
   rows=[(r,w)for g in groups for r,w in zip(records[g],weights[name][g])]
   reports[name]=mode_report('MYSTERY'if name=='MYSTERY_EXTREME'else name,rows);duration[name]=verify_super(rows,name)
+  if json.loads((stage/'production_plan.json').read_text()).get('symbolParticipationPolicy'):
+   from symbol_participation import check as check_symbols
+   reports[name]['symbolParticipation']=check_symbols(rows)
   if name=='MYSTERY_EXTREME':verify_law(rows,LOOKUP_SCALE)
   else:check_max_policy(name,[r for r,w in rows],[w for r,w in rows])
   for g in groups:
@@ -288,6 +295,9 @@ def write_configs(stage,reports):
  fe_path=stage/'configs/config_fe_0_0_the_gates.json';fe=json.loads(fe_path.read_text());fe['betModes']['MYSTERY_EXTREME']={'cost':400,'rtp':.961,'max_win':25000,'feature':False,'buyBonus':True};fe['theGates']['modelVersion']=MODEL
  fe['theGates']['superDurationPolicy']={'version':POLICY_VERSION,'longSpins':30,'minimumBonusPayoutX':500,'maxConditionalProbability':.01,'mediumSpins':20,'recoupBonusPayoutX':300,'minimumConditionalRecoupProbability':.8,'rewardKindTargetsWhenWildEligible':{k:float(v)for k,v in REWARD_KIND_TARGETS.items()}}
  fe['theGates']['mysteryExtreme']={'mix':{k:float(v)for k,v in MIX.items()},'cost':400,'separateHiddenWeights':True};dump(fe_path,fe)
+ symbol_policy=json.loads((stage/'production_plan.json').read_text()).get('symbolParticipationPolicy')
+ if symbol_policy:
+  fe['theGates']['symbolParticipationPolicy']=symbol_policy;dump(fe_path,fe)
  force_path=stage/'forces/force.json';force=json.loads(force_path.read_text());force['MYSTERY_EXTREME']={};dump(force_path,force);dump(stage/'forces/force_record_MYSTERY_EXTREME.json',[])
  cpath=stage/'configs/config.json';config=json.loads(cpath.read_text());config['frontendConfig']['sha256']=sha(fe_path);config['standardForceFile']['sha256']=sha(force_path)
  config['bookShelfConfig'].append({'name':'MYSTERY_EXTREME','cost':400,'rtp':.961,'feature':False,'buyBonus':True,'autoEndRoundDisabled':False,'maxWin':25000,'bookLength':reports['MYSTERY_EXTREME']['books'],'std':reports['MYSTERY_EXTREME']['stdDevBaseBetX']/400,'booksFile':{'file':'books_MYSTERY_EXTREME.jsonl.zst','sha256':sha(stage/'publish_files/books_MYSTERY_EXTREME.jsonl.zst')},'tables':[{'file':'lookUpTable_MYSTERY_EXTREME_0.csv','sha256':sha(stage/'publish_files/lookUpTable_MYSTERY_EXTREME_0.csv')}],'forceFile':{'file':'force_record_MYSTERY_EXTREME.json','sha256':sha(stage/'forces/force_record_MYSTERY_EXTREME.json')}});dump(cpath,config)
