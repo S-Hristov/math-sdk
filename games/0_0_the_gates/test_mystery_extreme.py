@@ -4,8 +4,9 @@ from mystery_extreme import COST, RTP, MIX, hidden_mean, integer_scale, verify_l
 
 class ExtremeContract(unittest.TestCase):
     def test_economics_require_separate_hidden(self):
-        self.assertEqual(hidden_mean(F(961,10), F(2883,10)), F(47089,30))
-        self.assertEqual(sum(MIX[t]*v for t,v in [('normal',F(961,10)),('super',F(2883,10)),('hidden',F(47089,10))]), F(85529,100))
+        self.assertEqual(hidden_mean(F(2883,10)), F(56699,30))
+        self.assertNotIn('normal',MIX)
+        self.assertEqual(MIX,{'none':F(1,2),'super':F(7,20),'hidden':F(3,20)})
         self.assertEqual(COST,400)
         self.assertEqual(RTP,F(961,1000))
 
@@ -15,16 +16,20 @@ class ExtremeContract(unittest.TestCase):
             with self.assertRaises(ValueError): integer_scale(weights,mass)
 
     def fixture(self):
-        # Integer book units; mixed Hidden support makes 1569.6333x attainable.
-        return [({'triggerTier':'normal','payoutMultiplier':9610},300),
+        # Integer book units; a true zero branch and1889.9667x Hidden mean.
+        return [({'triggerTier':None,'payoutMultiplier':0},300),
                 ({'triggerTier':'super','payoutMultiplier':28830},210),
-                ({'triggerTier':'hidden','payoutMultiplier':156963},60),
-                ({'triggerTier':'hidden','payoutMultiplier':156964},30)]
+                ({'triggerTier':'hidden','payoutMultiplier':188996},30),
+                ({'triggerTier':'hidden','payoutMultiplier':188997},60)]
 
     def test_final_integer_law_exact(self):
         result=verify_law(self.fixture(),600)
         self.assertEqual(result['rtpExact'],'961/1000')
-        self.assertEqual(result['tierMix'],{'normal':.5,'super':.35,'hidden':.15})
+        self.assertEqual(result['tierMix'],{'none':.5,'super':.35,'hidden':.15})
+
+    def test_normal_is_impossible(self):
+        rows=self.fixture();rows[0][0]['triggerTier']='normal'
+        with self.assertRaises(ValueError):verify_law(rows,600)
 
     def test_bad_mix_ev_payout_and_zero_weights_fail_closed(self):
         for mutate in ['mix','payout','zero','bool','cap']:

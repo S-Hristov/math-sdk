@@ -1,43 +1,46 @@
-# Mystery Extreme — separate 400x buy
+# Mystery Extreme — corrected product contract
 
-Approved 2026-11-26: add MYSTERY_EXTREME at the same 400x price as old MYSTERY, with 50% Normal / 35% Super / 15% Hidden and a separate payout distribution. Original six modes must not change.
+Supersedes the mistaken 50% Normal specification. Current contract:
 
-## Economics
+- Price400× base bet; RTP target96.1% (absolute tolerance1e-8).
+- Exactly50% no bonus: two Keys only, no paid connection, zero payout, no Free Spins.
+- Exactly35% Super; exactly15% Hidden. Normal is forbidden in every positive-weight Extreme book.
+- Super conditional input-plan law stays identical to the existing Super buy/natural routes.
+- Separate Hidden weights: required mean56699/30≈1889.9666667×, including entry credit.
+  0.50×0 +0.35×288.3 +0.15×(56699/30) =384.4×;384.4/400=96.1%.
+- Original Mystery stays65% Normal/30% Super/5% Hidden, price400×.
 
-At existing tier whole-round means 96.1x / 288.3x / 4708.9x, this mix returns 855.29x, or 213.8225% RTP at 400x cost. Those same conditional laws cannot serve the new mode at 96.1% RTP.
+## Entry / suspense contract for BOTH Mystery modes
 
-This implementation retains original Normal/Super conditional distributions exactly, reweights ONLY the new mode's Hidden distribution to 47089/30 (~1569.633333x whole-round mean), and keeps the old Mystery and natural/direct routes unchanged. New mode mean is exactly 384.4x at 400x cost =96.1% RTP. Books/IDs/events/evaluated payouts are unchanged; offline integer selection weights alone differ. The reduction is disclosed in frontend buy/rules copy. More Hidden selections do not promise bigger winnings.
+One Key on reel1 and one on reel2; anticipation hints on every reel3 through6.
+For a bonus, one Key lands on reel6; remaining Keys occupy distinct middle reels.
+No-bonus has exactly the first two Keys, no other Keys on any reveal and no win.
+The initial base reveal carries `mysteryEntry:true, anticipation:[0,0,1,1,1,1]`.
+Playback consumes these flags for sequential slow contacts/highlighting on reels3–6,
+including fast/turbo; explicit skip and reduced motion remain supported.
+No RNG, prize or tier selection happens in the frontend.
 
-## Builder and gates
+New entry boards are constructed BEFORE evaluation and fully mathematically replayed.
+Retained bonus events/input plans and evaluated awards are unchanged. Existing entry
+credits (scatter award plus0/0.2/0.5/1.5× legal Amber win) are reproduced by ordinary
+paytable evaluation, not assigned to a cosmetic replacement. The other five modes'
+public books and lookups remain byte-identical to the verified source release.
 
-`build_mystery_extreme.py` requires an explicitly selected verified shared-pool v13/v14 package with retained pools and source_snapshot. It refuses incompatible older independent pools or an existing output directory. This deliberately does not guess which deployed operator package is active.
+## Previous limits retained
 
-- Full new-mode event replay; retained metadata rederived and checked.
-- Exact positive integer weights, safe lookup scale, exact 50/35/15 and 96.1% RTP.
-- Original paytable, 25000x cap, per-tier reward/experience/concentration rules.
-- Original conditional tier max-win masses retained; overall new-mode max odds are consequently different and reported, not assumed equal to old Mystery.
-- New-mode 5000x/10000x/20000x tail budgets and 0.1% CVaR limit preserved.
-- Normal/Super conditional distributions scaled exactly, without rounding.
-- All original six books/lookup pairs hashed byte-identical and source library unchanged.
-- New-mode book bytes reused unchanged; no truncation of awarded spins or frontend-created payouts.
-- Seven-mode index, frontend config, bookshelf config, forces and hashes written consistently.
+25,000× round cap; Super30+ played Free Spins pay>=500× bonus-only and occur<=1%;
+>=80% of Super20+ outcomes return>=300× bonus-only. Gate/reward/tail/CVaR/atom constraints
+and bonus premium floors remain hard. Premium floors are CONDITIONAL ON ACTUAL BONUSES;
+the50% no-bonus outcomes are not bonuses and do not enter that denominator.
 
-## Reproduce local candidate
+## Build / checks
 
-From math-sdk, using the environment with numpy/scipy/zstandard:
-
-```sh
-export PYTHONDONTWRITEBYTECODE=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
-env/bin/python -B -m unittest discover -s games/0_0_the_gates -p test_mystery_extreme.py -v
-env/bin/python -B games/0_0_the_gates/build_mystery_extreme.py \
-  --base-library games/0_0_the_gates_v14/library-v14-proposed-20261102 \
-  --output games/0_0_the_gates/candidate-mystery-extreme
-```
-
-One candidate inside the canonical game directory; no new versioned game source tree. Existing accepted libraries remain intact. Do not silently replace the accepted deployment or mix new lookups with different book files.
-
-## Release limitations
-
-The available v14 input is a local 3000-per-tier pilot, not a confirmed deployed/production-approved package. This candidate is NOT an upload or release approval. Confirm the active base package, run the agreed production-volume pipeline and platform compatibility/RGS acceptance before deploying the frontend with the new mode. Existing quarter-unit compatibility is not cleared or silently rounded away.
-
-Superseded 2026-11-26: the user approved 30+ actual Super spins / minimum 500x bonus-only payout / <=1%, plus a goal that most20+ rounds recoup the300x Super cost. See SUPER-DURATION.md. Rebuild the six shared routes first, then use this Extreme builder; it detects and retains the approved source Super policy. Never rebuild Extreme from the older uncorrected Super candidate when publishing this revision.
+Use `build_mystery_entry.py prepare/fit/publish/verify --stage mystery-staging`.
+Prepare requires `--source-stage symbol-staging`. The old pilot builder is retired. Export with `export_mystery_entry.py --stage mystery-staging --destination <new Downloads folder>` only after verification.
+100k minimum/mode: Extreme20k blank+100k Super+20k Hidden=140k unique records;
+original Mystery220k. No accepted source libraries or previous Downloads files overwritten.
+Every changed book is fully replayed during publication and again independently;
+retained bonus digests, payouts, experience and symbol/reward metrics must match source.
+Exact mixture/zero payout/no-Normal/reel placement, positive integer CSV weights,
+single-frame Zstd, all seven finite-LUT RTPs and fixed20B selections/mode are checked.
+Local verification is not Studio acceptance or live-RGS certification.

@@ -77,6 +77,9 @@ def check_fit(stage):
  return proof
 
 def fit(stage):
+ if json.loads((stage/'production_plan.json').read_text()).get('mysteryEntryPolicy'):
+  from build_mystery_entry import fit as corrected_fit
+  return corrected_fit(stage)
  initialize(stage)
  import capped_feasibility,production_solver
  capped_feasibility.solve_capped=production_solver.solve_capped
@@ -202,6 +205,9 @@ def publish_chunk(job):
 
 
 def publish(stage,workers=6,chunk_size=128):
+ if json.loads((stage/'production_plan.json').read_text()).get('mysteryEntryPolicy'):
+  from build_mystery_entry import publish as corrected_publish
+  return corrected_publish(stage,workers)
  initialize(stage)
  from math_targets import MODE_GROUP_WEIGHTS
  if not(stage/'fit_complete.json').exists():raise ValueError('No completed fit')

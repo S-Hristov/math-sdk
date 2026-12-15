@@ -4,14 +4,15 @@ from fractions import Fraction
 MODE = 'MYSTERY_EXTREME'
 COST = 400
 RTP = Fraction(961, 1000)
-MIX = {'normal': Fraction(1, 2), 'super': Fraction(7, 20), 'hidden': Fraction(3, 20)}
+MIX = {'none': Fraction(1, 2), 'super': Fraction(7, 20), 'hidden': Fraction(3, 20)}
+VERSION = 'mystery-extreme-no-bonus-20261214'
 
 
-def hidden_mean(normal_mean, super_mean):
-    """Retain Normal/Super conditional laws; balance Extreme's Hidden separately."""
-    mean = (COST * RTP - MIX['normal'] * normal_mean - MIX['super'] * super_mean) / MIX['hidden']
+def hidden_mean(super_mean):
+    """No Normal bonus. The 50% no-bonus branch pays precisely zero."""
+    mean = (COST * RTP - MIX['super'] * super_mean) / MIX['hidden']
     if mean <= 0:
-        raise ValueError('Normal/Super already exhaust the Extreme return budget')
+        raise ValueError('Super exhausts the Extreme return budget')
     return mean
 
 
@@ -38,9 +39,11 @@ def verify_law(rows, scale):
         payout = record['payoutMultiplier']
         if type(payout) is not int or not 0 <= payout <= 2_500_000:
             raise ValueError('Invalid evaluated payout')
-        tier = record['triggerTier']
+        tier = record['triggerTier'] or 'none'
+        if tier == 'none' and payout != 0:
+            raise ValueError('No-bonus branch must pay exactly zero')
         if tier not in MIX:
-            raise ValueError('Unexpected bonus tier')
+            raise ValueError('Extreme permits only no-bonus, Super or Hidden; never Normal')
         total += weight
         moment += weight * payout
         tier_mass[tier] += weight
@@ -54,6 +57,6 @@ def verify_law(rows, scale):
     return {
         'mode': MODE, 'cost': COST, 'rtpExact': str(RTP), 'rtp': float(RTP),
         'meanBaseBetX': moment / total / 100, 'totalWeight': total,
-        'tierMix': {t: float(MIX[t]) for t in MIX},
+        'tierMix': {t: float(MIX[t]) for t in MIX}, 'normalBonusProbability': 0,
         'tierMeansX': {t: tier_moment[t] / tier_mass[t] / 100 for t in MIX},
     }

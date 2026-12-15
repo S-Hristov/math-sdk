@@ -1,8 +1,13 @@
 import copy,unittest
-from production_profile import PROFILE_100K,minimum_records
+from production_profile import PROFILE_100K,PROFILE_MYSTERY,minimum_records
 from production_reduce import COUNTS,MODE_COUNTS,select_indices
 class ProfileTests(unittest.TestCase):
  def plan(self):return{'buildProfile':PROFILE_100K,'minimumBooksPerMode':100000,'poolCounts':COUNTS,'modeCounts':MODE_COUNTS}
+ def test_corrected_mystery_has_no_normal_support(self):
+  p=self.plan();p['buildProfile']=PROFILE_MYSTERY;p['poolCounts']={**p['poolCounts'],'mystery_none':20000};p['modeCounts']={**p['modeCounts'],'MYSTERY_EXTREME':140000}
+  self.assertEqual(minimum_records(p),100000)
+  p['modeCounts']['MYSTERY_EXTREME']=220000
+  with self.assertRaises(ValueError):minimum_records(p)
  def test_original_floor_still_accepted(self):
   p={'minimumBooksPerMode':500000,'modeCounts':{k:500000 for k in MODE_COUNTS}}
   self.assertEqual(minimum_records(p),500000)

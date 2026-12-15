@@ -53,6 +53,9 @@ def scan_frame(done_path):
 
 
 def validate(stage,workers=6,draws=20000000,qualification=False):
+ if json.loads((stage/'production_plan.json').read_text()).get('mysteryEntryPolicy'):
+  from build_mystery_entry import verify as corrected_verify
+  return corrected_verify(stage,workers)
  initialize(stage);verify_prepared(stage);check_fit(stage)
  from math_targets import LOOKUP_SCALE
  from max_win_policy import expected_mode_max_probabilities,TIER_MAX_PROBABILITY
